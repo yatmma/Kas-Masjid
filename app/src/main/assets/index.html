@@ -156,7 +156,6 @@
       font-weight: 800;
     }
 
-    /* Mini breakdown saldo saat di tab Gabungan */
     .split-info {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -564,7 +563,8 @@
 
         <div class="form-group">
           <label>4. Keterangan / Keperluan</label>
-          <input type="text" id="txNote" class="form-control" placeholder="Misal: Infak Jumat / Bayar Listrik" required />
+          <select id="txNoteSelect" class="form-control" onchange="toggleCustomNote()"></select>
+          <input type="text" id="txNoteCustom" class="form-control hidden" placeholder="Tulis keterangan lainnya..." style="margin-top: 8px;" />
         </div>
 
         <div class="form-group">
@@ -608,6 +608,45 @@
   <script>
     const STORAGE_KEY = 'kas_masjid_v2';
 
+    const NOTE_OPTIONS = {
+      operasional: {
+        income: [
+          'Infak Jumat',
+          'Kotak Amal',
+          'Donatur / Hamba Allah',
+          'Zakat / Fidyah',
+          'Lainnya (tulis manual)'
+        ],
+        expense: [
+          'Listrik & Air',
+          'Honor Imam / Marbot',
+          'Kebersihan & Perawatan',
+          'Konsumsi / Kegiatan',
+          'Santunan',
+          'Lainnya (tulis manual)'
+        ]
+      },
+      pembangunan: {
+        income: [
+          'Infak Pembangunan',
+          'Kotak Pembangunan',
+          'Donatur / Hamba Allah',
+          'Sumbangan Material',
+          'Lainnya (tulis manual)'
+        ],
+        expense: [
+          'Semen / Pasir / Batu',
+          'Besi / Kayu / Atap',
+          'Cat & Keramik',
+          'Upah Tukang',
+          'Peralatan Bangunan',
+          'Lainnya (tulis manual)'
+        ]
+      }
+    };
+
+    const OTHER_OPTION = 'Lainnya (tulis manual)';
+
     let viewKas = 'all';         // 'all' | 'operasional' | 'pembangunan'
     let filterType = 'all';      // 'all' | 'income' | 'expense'
     let formKas = 'operasional'; // 'operasional' | 'pembangunan'
@@ -646,11 +685,47 @@
       setTimeout(() => el.classList.remove('show'), 2500);
     }
 
+    function updateNoteOptions(selectedValue) {
+      const select = document.getElementById('txNoteSelect');
+      const customInput = document.getElementById('txNoteCustom');
+      const list = NOTE_OPTIONS[formKas][formType];
+
+      select.innerHTML = list.map(item => `<option value="${item}">${item}</option>`).join('');
+
+      if (selectedValue) {
+        if (list.includes(selectedValue)) {
+          select.value = selectedValue;
+          customInput.classList.add('hidden');
+          customInput.value = '';
+        } else {
+          select.value = OTHER_OPTION;
+          customInput.classList.remove('hidden');
+          customInput.value = selectedValue;
+        }
+      } else {
+        customInput.classList.add('hidden');
+        customInput.value = '';
+      }
+    }
+
+    function toggleCustomNote() {
+      const select = document.getElementById('txNoteSelect');
+      const customInput = document.getElementById('txNoteCustom');
+      if (select.value === OTHER_OPTION) {
+        customInput.classList.remove('hidden');
+        customInput.focus();
+      } else {
+        customInput.classList.add('hidden');
+        customInput.value = '';
+      }
+    }
+
     function init() {
       document.getElementById('txDate').value = new Date().toISOString().split('T')[0];
       document.getElementById('todayLabel').textContent = new Date().toLocaleDateString('id-ID', {
         weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'
       });
+      updateNoteOptions();
       render();
     }
 
@@ -668,12 +743,14 @@
       formKas = kas;
       document.getElementById('btnKasOp').className = 'toggle-btn' + (kas === 'operasional' ? ' active-operasional' : '');
       document.getElementById('btnKasBuild').className = 'toggle-btn' + (kas === 'pembangunan' ? ' active-pembangunan' : '');
+      updateNoteOptions();
     }
 
     function setType(type) {
       formType = type;
       document.getElementById('btnTypeIncome').className = 'toggle-btn' + (type === 'income' ? ' active-income' : '');
       document.getElementById('btnTypeExpense').className = 'toggle-btn' + (type === 'expense' ? ' active-expense' : '');
+      updateNoteOptions();
     }
 
     function setFilterType(type, btnEl) {
@@ -690,7 +767,9 @@
     function saveTransaction(e) {
       e.preventDefault();
       const amount = parseDigits(document.getElementById('txAmount').value);
-      const note = document.getElementById('txNote').value.trim();
+      const selectVal = document.getElementById('txNoteSelect').value;
+      const customVal = document.getElementById('txNoteCustom').value.trim();
+      const note = selectVal === OTHER_OPTION ? customVal : selectVal;
       const date = document.getElementById('txDate').value;
 
       if (!amount || amount <= 0) {
@@ -698,7 +777,7 @@
         return;
       }
       if (!note) {
-        showToast('Masukkan keterangan dulu');
+        showToast('Tulis keterangan lainnya dulu');
         return;
       }
 
@@ -719,7 +798,7 @@
           date
         });
         document.getElementById('txAmount').value = '';
-        document.getElementById('txNote').value = '';
+        updateNoteOptions();
         showToast('Catatan berhasil disimpan');
       }
 
@@ -732,10 +811,14 @@
       const tx = transactions.find(t => t.id === id);
       if (!tx) return;
       editingId = id;
-      setFormKas(tx.kas || 'operasional');
-      setType(tx.type);
+      formKas = tx.kas || 'operasional';
+      formType = tx.type;
+      document.getElementById('btnKasOp').className = 'toggle-btn' + (formKas === 'operasional' ? ' active-operasional' : '');
+      document.getElementById('btnKasBuild').className = 'toggle-btn' + (formKas === 'pembangunan' ? ' active-pembangunan' : '');
+      document.getElementById('btnTypeIncome').className = 'toggle-btn' + (formType === 'income' ? ' active-income' : '');
+      document.getElementById('btnTypeExpense').className = 'toggle-btn' + (formType === 'expense' ? ' active-expense' : '');
       document.getElementById('txAmount').value = Number(tx.amount).toLocaleString('id-ID');
-      document.getElementById('txNote').value = tx.note;
+      updateNoteOptions(tx.note);
       document.getElementById('txDate').value = tx.date;
       document.getElementById('formHeading').textContent = 'Ubah Catatan';
       document.getElementById('submitBtn').textContent = 'Simpan Perubahan';
@@ -749,7 +832,7 @@
       document.getElementById('submitBtn').textContent = 'Simpan Catatan';
       document.getElementById('cancelEditBtn').classList.add('hidden');
       document.getElementById('txAmount').value = '';
-      document.getElementById('txNote').value = '';
+      updateNoteOptions();
       document.getElementById('txDate').value = new Date().toISOString().split('T')[0];
     }
 
